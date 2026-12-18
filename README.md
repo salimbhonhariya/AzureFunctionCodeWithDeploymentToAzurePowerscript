@@ -118,9 +118,11 @@ It uses your Azure CLI login, so it doesn't need a publish profile or password.
 
 Every push to `main` builds the app and deploys it to Azure, using [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Each run appears in the repository's **Actions** tab, and a green tick means the new code is live.
 
+A push that changes only `README.md` doesn't deploy, because nothing in the app has changed.
+
 To start a deployment without pushing, open the **Actions** tab, choose **Deploy to Azure Functions**, then **Run workflow**.
 
-Test your changes locally first, because every push to `main` goes live.
+Test your changes locally first, because every code change you push to `main` goes live.
 
 ### How the workflow signs in
 

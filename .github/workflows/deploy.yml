@@ -5,6 +5,8 @@ name: Deploy to Azure Functions
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - 'README.md'   # Don't deploy when only the README changes
   workflow_dispatch:   # Lets you run it by hand from the Actions tab
 
 env:
