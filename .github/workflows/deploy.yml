@@ -1,0 +1,62 @@
+# Builds the function app and deploys it to Azure on every push to main.
+# Signs in to Azure with OpenID Connect, so no password is stored in GitHub.
+name: Deploy to Azure Functions
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:   # Lets you run it by hand from the Actions tab
+
+env:
+  AZURE_FUNCTIONAPP_NAME: 'hello-function-81410'
+  DOTNET_VERSION: '11.0.x'
+  BUILD_ARTIFACT_NAME: 'released-package'
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up .NET ${{ env.DOTNET_VERSION }}
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Build
+        run: dotnet publish --configuration Release --output ./output
+
+      - name: Upload build output
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ env.BUILD_ARTIFACT_NAME }}
+          path: ./output
+          include-hidden-files: true   # Required for .NET function apps
+
+  deploy:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      id-token: write   # Required to sign in to Azure with OpenID Connect
+    steps:
+      - name: Download build output
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ env.BUILD_ARTIFACT_NAME }}
+          path: ./downloaded-artifact
+
+      - name: Sign in to Azure
+        uses: azure/login@v3
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: ${{ vars.AZURE_TENANT_ID }}
+          subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Deploy to Azure Functions
+        uses: Azure/functions-action@v1
+        with:
+          app-name: ${{ env.AZURE_FUNCTIONAPP_NAME }}
+          package: ./downloaded-artifact
