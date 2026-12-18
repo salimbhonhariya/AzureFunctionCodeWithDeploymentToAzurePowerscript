@@ -7,7 +7,7 @@ namespace HelloFunctionApp;
 
 public class HelloFunction(ILogger<HelloFunction> logger)
 {
-    // The name in [Function] becomes the URL: /api/Hello
+    // The name in [Function] becomes the URL: /api/greet
     // AuthorizationLevel.Function means callers need a key once this runs in Azure.
     [Function("greet")]
     public IActionResult Run(
