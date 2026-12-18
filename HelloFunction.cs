@@ -23,6 +23,6 @@ public class HelloFunction(ILogger<HelloFunction> logger)
             return new BadRequestObjectResult("Please add ?name=YourName to the URL.");
         }
 
-        return new OkObjectResult($"Hello, {name}! Once again , just changed..Your Azure Function is working.");
+        return new OkObjectResult($"Hello, {name}! Once again , just changed to new version..Your Azure Function is working.");
     }
 }
