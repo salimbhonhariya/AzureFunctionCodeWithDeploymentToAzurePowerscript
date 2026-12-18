@@ -1,6 +1,9 @@
 # Azure Function with a PowerShell deploy script
 
-A small C# Azure Function that returns a greeting, and a PowerShell script that publishes it to Azure in one step and checks that it works.
+A small C# Azure Function that returns a greeting. You can publish it to Azure in two ways:
+
+- **Automatically:** every push to `main` deploys it through GitHub Actions.
+- **By hand:** a PowerShell script publishes it in one step and checks that it works.
 
 ```
 GET /api/greet?name=Salim
@@ -25,6 +28,7 @@ If `name` is missing, the function returns `400 Bad Request` with a hint.
 | `host.json` | Functions host settings |
 | `deploy.ps1` | Publishes the app to Azure and checks that it responds |
 | `.vscode/tasks.json` | Includes a **Deploy to Azure** task that runs `deploy.ps1` |
+| `.github/workflows/deploy.yml` | Deploys to Azure on every push to `main` |
 
 ## Prerequisites
 
@@ -109,6 +113,67 @@ The script does the following:
 4. Prints `Live: ...` in green if it works, or an error in red if it doesn't.
 
 It uses your Azure CLI login, so it doesn't need a publish profile or password.
+
+## Deploy automatically with GitHub Actions
+
+Every push to `main` builds the app and deploys it to Azure, using [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml). Each run appears in the repository's **Actions** tab, and a green tick means the new code is live.
+
+To start a deployment without pushing, open the **Actions** tab, choose **Deploy to Azure Functions**, then **Run workflow**.
+
+Test your changes locally first, because every push to `main` goes live.
+
+### How the workflow signs in
+
+The workflow signs in to Azure with OpenID Connect: GitHub gets a short-lived token for each run, so no password or publish profile is stored in GitHub.
+
+- Azure has a user-assigned managed identity that trusts pushes to `main` in this repository only.
+- That identity has the **Website Contributor** role on the function app only.
+- GitHub stores the identity's IDs as repository variables, not secrets: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`.
+
+### Set it up for your own copy
+
+If you fork or copy this repository, connect it to your own function app.
+
+1. Set `AZURE_FUNCTIONAPP_NAME` in [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) to your app name.
+
+2. Create the identity and allow it to deploy:
+
+   ```powershell
+   $rg = "hello-function-rg"
+   $app = "YOUR_APP_NAME"
+   $idName = "github-deploy-hello-function"
+
+   az identity create --resource-group $rg --name $idName
+   $principalId = az identity show --resource-group $rg --name $idName --query principalId -o tsv
+   $appId = az functionapp show --resource-group $rg --name $app --query id -o tsv
+   az role assignment create --assignee-object-id $principalId --assignee-principal-type ServicePrincipal --role "Website Contributor" --scope $appId
+   ```
+
+3. Trust pushes to `main` from your repository. GitHub identifies a repository with its numeric owner and repository IDs, so get those first:
+
+   ```powershell
+   $repo = "YOUR_GITHUB_USER/YOUR_REPO"
+   $ownerId = gh api "repos/$repo" --jq ".owner.id"
+   $repoId = gh api "repos/$repo" --jq ".id"
+   $owner, $name = $repo.Split("/")
+
+   az identity federated-credential create --resource-group $rg --identity-name $idName --name github-main-push `
+     --issuer https://token.actions.githubusercontent.com `
+     --subject "repo:$owner@$ownerId/$name@${repoId}:ref:refs/heads/main" `
+     --audiences api://AzureADTokenExchange
+   ```
+
+   If the **Sign in to Azure** step fails with `AADSTS700213`, the error message shows the subject GitHub sent. Use that exact text as `--subject`.
+
+4. Save the IDs in GitHub:
+
+   ```powershell
+   gh variable set AZURE_CLIENT_ID --repo $repo --body (az identity show --resource-group $rg --name $idName --query clientId -o tsv)
+   gh variable set AZURE_TENANT_ID --repo $repo --body (az account show --query tenantId -o tsv)
+   gh variable set AZURE_SUBSCRIPTION_ID --repo $repo --body (az account show --query id -o tsv)
+   ```
+
+5. Push to `main`, or run the workflow from the **Actions** tab.
 
 ## Call the deployed function
 
